@@ -1,0 +1,7 @@
+#include "/Engine/Generated/Material.ush"
+#include "Layer.ush"
+
+float4 ShadeLayer(LayerInput input)
+{
+    return ApplyLayer(input);
+}

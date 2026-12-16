@@ -1,0 +1,16 @@
+// Synthetic stand-in for a generated header.
+struct LayerInput
+{
+    float4 Tint;
+    float Opacity;
+};
+
+float4 SampleLayer(LayerInput input, float weight)
+{
+    return input.Tint * weight;
+}
+
+float4 SampleLayerPreview(LayerInput input)
+{
+    return input.Tint;
+}

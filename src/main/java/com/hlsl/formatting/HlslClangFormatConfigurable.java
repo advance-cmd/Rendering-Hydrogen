@@ -19,7 +19,7 @@ public class HlslClangFormatConfigurable implements Configurable {
 
     @Override
     public @Nls(capitalization = Nls.Capitalization.Title) String getDisplayName() {
-        return "HLSL / clang-format";
+        return "Rendering - Hydrogen / clang-format";
     }
 
     @Override

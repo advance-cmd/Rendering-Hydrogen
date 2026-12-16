@@ -21,7 +21,7 @@ public class HlslFileType extends LanguageFileType {
 
     @Override
     public @NlsContexts.Label @NotNull String getDescription() {
-        return "HLSL shader file";
+        return "Rendering - Hydrogen (HLSL)";
     }
 
     @Override

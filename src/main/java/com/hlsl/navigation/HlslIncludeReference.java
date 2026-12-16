@@ -40,6 +40,12 @@ public final class HlslIncludeReference extends PsiReferenceBase<PsiElement> {
         if (file == null) return null;
         VirtualFile from = file.getOriginalFile().getVirtualFile();
         if (from == null) return null;
+        if (com.hlsl.unreal.UeWorkspace.isShader(from)) {
+            var targets = com.hlsl.unreal.UeWorkspace.forInclude(file).include(path);
+            if (targets.size() != 1) return null;
+            var target = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(targets.get(0));
+            return target == null ? null : PsiManager.getInstance(file.getProject()).findFile(target);
+        }
         VirtualFile target = HlslIncludeIndex.resolve(from, path);
         return target == null ? null : PsiManager.getInstance(file.getProject()).findFile(target);
     }

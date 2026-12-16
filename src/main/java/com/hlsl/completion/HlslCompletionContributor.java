@@ -57,7 +57,7 @@ public class HlslCompletionContributor extends CompletionContributor {
                                       @NotNull ProcessingContext context,
                                       @NotNull CompletionResultSet result) {
             PsiFile file = parameters.getOriginalFile();
-            if (file.getLanguage() != HlslLanguage.INSTANCE) return;
+            if (file.getLanguage() != HlslLanguage.INSTANCE || com.hlsl.unreal.UeWorkspace.accepts(file)) return;
 
             // HLSL names are CamelCase (Texture2D, ClipToWorld, GetDimensions), so a lowercase prefix such
             // as "gFrame.clip" must still match them. Relying on the platform's matcher silently dropped every
@@ -139,7 +139,10 @@ public class HlslCompletionContributor extends CompletionContributor {
                 if (!added.add(symbol.name())) continue;
                 LookupElementBuilder element = LookupElementBuilder.create(symbol.name()).withTypeText(symbol.type(), true);
                 if (symbol.kind() == HlslCompletionAnalysis.Kind.FUNCTION) {
-                    element = element.withIcon(AllIcons.Nodes.Method).withTailText("()", true).withInsertHandler(PAREN_INSERT);
+                    var overloads = analysis.functions().get(symbol.name());
+                    String args = overloads == null || overloads.isEmpty() ? "()"
+                            : overloads.iterator().next().label().substring(symbol.name().length());
+                    element = element.withIcon(AllIcons.Nodes.Method).withTailText(args, true).withInsertHandler(PAREN_INSERT);
                 } else if (symbol.kind() == HlslCompletionAnalysis.Kind.TYPE) {
                     element = element.withIcon(AllIcons.Nodes.Class);
                 } else if (symbol.kind() == HlslCompletionAnalysis.Kind.NAMESPACE) {
@@ -194,7 +197,7 @@ public class HlslCompletionContributor extends CompletionContributor {
      * The platform's matcher is case sensitive, which hides every CamelCase HLSL name (ClipToWorld,
      * GetDimensions, Texture2D) as soon as the typed prefix uses different capitalisation.
      */
-    private static final class CaseInsensitivePrefixMatcher extends PrefixMatcher {
+    static final class CaseInsensitivePrefixMatcher extends PrefixMatcher {
         CaseInsensitivePrefixMatcher(String prefix) {
             super(prefix);
         }
@@ -272,7 +275,7 @@ public class HlslCompletionContributor extends CompletionContributor {
         return next;
     }
 
-    private static final InsertHandler<LookupElement> PAREN_INSERT = (InsertionContext ctx, LookupElement item) -> {
+    static final InsertHandler<LookupElement> PAREN_INSERT = (InsertionContext ctx, LookupElement item) -> {
         int offset = ctx.getTailOffset();
         CharSequence text = ctx.getDocument().getCharsSequence();
         int next = offset;

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.hlsl'
-version = '1.11.9'
+version = '1.12.0'
 
 repositories {
     mavenCentral()
@@ -12,6 +12,14 @@ repositories {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    def rider = System.getenv('HYDROGEN_RIDER_HOME')
+    if (rider) {
+        testRuntimeOnly files("$rider/lib/modules/intellij.rider.cpp.core.languages.jar",
+                              "$rider/lib/modules/intellij.rider.cpp.core.jar",
+                              "$rider/lib/modules/intellij.cidr.psi.base.jar",
+                              "$rider/lib/modules/intellij.resharper.cpp.lexer.jar",
+                              "$rider/plugins/rider-cpp/lib/rider-cpp.jar")
+    }
 }
 
 java {
@@ -22,11 +30,30 @@ java {
 intellij {
     version = '2024.1'
     type = 'IC'
+    pluginName = 'Rendering - Hydrogen'
     // CLion-specific plugins not needed for syntax highlighting;
     // using IntelliJ Community (IC) for broader compatibility.
 }
 
+// The IntelliJ Gradle plugin otherwise selects IDEA 2024.1's JBR 17 for all tests.
+if (System.getenv('HYDROGEN_RIDER_HOME')) {
+    gradle.projectsEvaluated {
+        def jbr = file(System.getenv('HYDROGEN_RIDER_HOME') + '/jbr/bin')
+        tasks.test.executable = new File(jbr, new File(jbr, 'java.exe').exists() ? 'java.exe' : 'java')
+    }
+}
+
+tasks.withType(Jar).configureEach {
+    manifest.attributes('Implementation-Title': 'Rendering - Hydrogen',
+                        'Implementation-Vendor': 'advance-cmd',
+                        'Implementation-Version': project.version)
+}
+
 tasks {
+    jar {
+        from('LICENSE') { into 'META-INF' }
+    }
+
     patchPluginXml {
         sinceBuild = '241'
         untilBuild = '261.*'
@@ -37,6 +64,13 @@ tasks {
     }
 
     test {
+        // Opt-in SDK/engine checks must not reuse results from a synthetic-only run.
+        if (System.getenv('HYDROGEN_UE_ROOT') || System.getenv('HYDROGEN_RIDER_HOME')) {
+            outputs.upToDateWhen { false }
+        }
+        if (!System.getenv('HYDROGEN_RIDER_HOME')) {
+            filter { excludeTestsMatching '*UeEditorTest.testRider*' }
+        }
         // The real shader sources used as fixtures are not in the repository (private project, git-ignored),
         // so the tests that need them are skipped unless the sources are provided.
         def shaderSources = System.getenv('HLSL_TEST_SOURCE_DIR')

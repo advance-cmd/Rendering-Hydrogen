@@ -29,12 +29,12 @@ public class HlslAddDxcPragmasIntention implements IntentionAction {
 
     @Override
     public @NotNull String getFamilyName() {
-        return "HLSL";
+        return "Rendering - Hydrogen";
     }
 
     @Override
     public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
-        if (!(file instanceof HlslFile)) return false;
+        if (!(file instanceof HlslFile) || com.hlsl.unreal.UeWorkspace.accepts(file)) return false;
         if (editor == null) return false;
         String text = editor.getDocument().getText();
         boolean hasProfile = PROFILE_PRAGMA.matcher(text).find();

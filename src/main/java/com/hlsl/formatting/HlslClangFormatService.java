@@ -36,7 +36,7 @@ public class HlslClangFormatService extends AsyncDocumentFormattingService {
 
     @Override
     protected @NotNull String getName() {
-        return "clang-format (HLSL)";
+        return "Rendering - Hydrogen / clang-format";
     }
 
     @Override

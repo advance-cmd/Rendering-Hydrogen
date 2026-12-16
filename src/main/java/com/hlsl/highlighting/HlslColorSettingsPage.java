@@ -122,6 +122,6 @@ public class HlslColorSettingsPage implements ColorSettingsPage {
 
     @Override
     public @NotNull String getDisplayName() {
-        return "HLSL";
+        return "Rendering - Hydrogen";
     }
 }

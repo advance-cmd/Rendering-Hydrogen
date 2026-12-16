@@ -1,6 +1,7 @@
 package com.hlsl.documentation;
 
 import com.hlsl.completion.HlslCompletionAnalysis;
+import com.hlsl.unreal.UeWorkspace;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.platform.backend.documentation.PsiDocumentationTargetProvider;
 import com.intellij.psi.PsiElement;
@@ -22,6 +23,11 @@ public final class HlslDocumentationTargetProvider implements PsiDocumentationTa
         // would describe whatever word the file happens to start with.
         if (element instanceof PsiFile) return null;
         PsiElement symbol = originalElement != null ? originalElement : element;
+        PsiFile file = symbol.getContainingFile();
+        if (UeWorkspace.accepts(file) && symbol.getTextLength() <= 256) {
+            var declaration = UeWorkspace.context(file, symbol.getTextOffset()).documentation(symbol.getText());
+            if (declaration != null) return new HlslDocumentationTarget(symbol, declaration);
+        }
         // A semantic, such as the SV_Target of "float4 main() : SV_Target", is explained rather than resolved
         // as a declaration.
         DocumentationTarget semantics = HlslSemanticsTarget.of(symbol);

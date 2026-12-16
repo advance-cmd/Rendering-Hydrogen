@@ -44,6 +44,11 @@ public class HlslSymbolReference extends PsiReferenceBase<PsiElement> {
         PsiFile file = element.getContainingFile();
         if (file == null) return null;
 
+        if (com.hlsl.unreal.UeWorkspace.accepts(file)) {
+            if (com.hlsl.unreal.UeWorkspace.context(file, element.getTextOffset()).unconfirmed(symbol)) return null;
+            PsiElement[] targets = com.hlsl.unreal.UeNavigation.resolve(file, element.getTextOffset());
+            return targets == null || targets.length != 1 ? null : targets[0];
+        }
         String tokenName = element.getNode() != null ? element.getNode().getElementType().toString() : "";
         boolean preferFunction = "HlslTokenType.FUNCTION_CALL".equals(tokenName)
                 || "HlslTokenType.INSTANCE_METHOD_CALL".equals(tokenName);

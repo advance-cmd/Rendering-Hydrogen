@@ -15,7 +15,7 @@ public final class HlslParameterInfoTypedHandler extends TypedHandlerDelegate {
     @Override
     public @NotNull Result charTyped(char c, @NotNull Project project, @NotNull Editor editor,
                                      @NotNull PsiFile file) {
-        if ((c != '(' && c != ',') || file.getLanguage() != HlslLanguage.INSTANCE) return Result.CONTINUE;
+        if ((c != '(' && c != ',') || (file.getLanguage() != HlslLanguage.INSTANCE && !com.hlsl.unreal.UeWorkspace.accepts(file))) return Result.CONTINUE;
         // The document is still being modified while the char is handled, so ask for the hint afterwards.
         ApplicationManager.getApplication().invokeLater(
                 () -> HlslParameterInfoHandler.showAt(project, editor, file), ModalityState.current());

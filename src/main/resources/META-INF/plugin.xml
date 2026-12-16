@@ -1,40 +1,46 @@
-<idea-plugin>
-    <!-- The id and the name must both be unique on the Marketplace: the upstream plugin already owns
-         "com.hlsl.plugin" and "HLSL Language Support". -->
+<idea-plugin url="https://github.com/advance-cmd/Rendering-Hydrogen">
+    <!-- Keep the fork's ID so installing over 1.11.9 preserves settings and associations. -->
     <id>com.hlsl.dx12.support</id>
-    <name>HLSL Language Support (DX12)</name>
-    <vendor>DOCC</vendor>
+    <name>Rendering - Hydrogen</name>
+    <vendor url="https://github.com/advance-cmd">advance-cmd</vendor>
     <description><![CDATA[
-        Syntax highlighting and DXC validation for HLSL (High Level Shading Language) files.
-        Supports .hlsl, .hlsli and Unity .urtshader file extensions by default.
-        Additional extensions (.fx, .fxh, .vsh, .psh, .gsh, .csh, etc.) can be added via Settings > Editor > File Types > HLSL.
+        HLSL completion, parameter hints and navigation for Unreal Engine shaders, Unity ray tracing
+        and standalone HLSL. Explore include chains, material templates, shader debug captures and
+        C++ SetDefine sites. Includes configurable DXC validation and clang-format for HLSL.
+        Based on the MIT-licensed CLion-Rider-HLSL-Plugin by DOCC.
     ]]></description>
     <change-notes><![CDATA[
-        <ul>
-            <li>Unity Unified Ray Tracing shaders (<code>.urtshader</code>) open as HLSL files, with highlighting,
-                completion, navigation and DXC checks. When another file type has the extension, as Rider's Unity
-                support does, a banner offers to open it with HLSL File.</li>
-            <li>In a Unity project, includes such as <code>Packages/com.unity.render-pipelines.core/...</code> and
-                <code>Assets/...</code> are found in the project: an embedded package first, then the downloaded
-                copy in Library/PackageCache whatever its hash. Completion, Ctrl+Click and DXC all read them, and
-                nothing is written into the project.</li>
-            <li>Names a namespace declares are completed after the namespace and <code>::</code>, as
-                <code>UnifiedRT::TraceRayClosestHit</code>. Variables of a qualified type such as
-                <code>UnifiedRT::Hit</code> complete its fields and methods, and functions declared in a namespace,
-                as well as the methods of a struct, have parameter info, hover and Ctrl+Click.</li>
-            <li>A <code>.urtshader</code> is checked the way Unity's importer builds its hardware ray tracing
-                variant: as a <code>lib_6_3</code> library with Unity's ray generation shader appended. Diagnostics
-                keep the shader's own line numbers, and the files of Unity's package cache are not checked on their
-                own.</li>
-        </ul>
+        Unreal Engine .usf and .ush support, generated material and macro context, and signature
+        previews. Keeps the existing DX12 plugin ID and Rider's native Unreal file associations.
     ]]></change-notes>
-
-    <!-- No <url> element here: the 2024.1 descriptor schema has no such top-level element and the platform
-         rejects the whole plugin when it sees one, which silently disables every extension in it. -->
 
     <depends>com.intellij.modules.platform</depends>
 
+    <actions>
+        <action id="Hydrogen.UnrealContext" class="com.hlsl.unreal.UeContextAction"
+                text="Rendering - Hydrogen: Shader Context" description="Inspect Unreal shader entries, macro sources and navigation targets">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+
+    <projectListeners>
+        <listener class="com.hlsl.unreal.UeWorkspace$OpenListener"
+                  topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+    </projectListeners>
+
     <extensions defaultExtensionNs="com.intellij">
+        <projectConfigurable parentId="tools" id="com.hlsl.unreal.UeConfigurable"
+                             instance="com.hlsl.unreal.UeConfigurable"
+                             displayName="Rendering - Hydrogen / Unreal Engine"/>
+        <!-- Rider's USF, USH and HLSL Header are C++ language files. Leave their associations intact. -->
+        <completion.contributor language="C++" order="first" implementationClass="com.hlsl.completion.UeCompletionContributor"/>
+        <completion.contributor language="TEXT" order="first" implementationClass="com.hlsl.completion.UeCompletionContributor"/>
+        <completion.contributor language="HLSL" order="first" implementationClass="com.hlsl.completion.UeCompletionContributor"/>
+        <codeInsight.parameterInfo language="C++" order="first" implementationClass="com.hlsl.parameterinfo.HlslParameterInfoHandler"/>
+        <codeInsight.parameterInfo language="TEXT" order="first" implementationClass="com.hlsl.parameterinfo.HlslParameterInfoHandler"/>
+        <gotoDeclarationHandler order="first" implementation="com.hlsl.unreal.UeNavigation"/>
+
         <fileType
                 name="HLSL File"
                 implementationClass="com.hlsl.HlslFileType"
@@ -127,7 +133,7 @@
                 parentId="tools"
                 instance="com.hlsl.validation.HlslDxcConfigurable"
                 id="com.hlsl.validation.HlslDxcConfigurable"
-                displayName="HLSL / DXC"/>
+                displayName="Rendering - Hydrogen / DXC"/>
 
         <applicationService
                 serviceImplementation="com.hlsl.validation.HlslDxcSettings"/>
@@ -135,7 +141,7 @@
         <intentionAction>
             <language>HLSL</language>
             <className>com.hlsl.intentions.HlslAddDxcPragmasIntention</className>
-            <category>HLSL</category>
+            <category>Rendering - Hydrogen</category>
         </intentionAction>
 
         <formattingService
@@ -148,10 +154,10 @@
                 parentId="tools"
                 instance="com.hlsl.formatting.HlslClangFormatConfigurable"
                 id="com.hlsl.formatting.HlslClangFormatConfigurable"
-                displayName="HLSL / clang-format"/>
+                displayName="Rendering - Hydrogen / clang-format"/>
 
         <notificationGroup
-                id="HLSL clang-format"
+                id="HLSL clang-format" displayName="Rendering - Hydrogen / clang-format"
                 displayType="BALLOON"/>
     </extensions>
 </idea-plugin>

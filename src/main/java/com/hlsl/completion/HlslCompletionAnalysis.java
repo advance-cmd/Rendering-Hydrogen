@@ -31,10 +31,66 @@ import java.util.regex.Pattern;
  * declarations through this class.</p>
  */
 public final class HlslCompletionAnalysis {
-    enum Context { CODE, SEMANTIC, MEMBER, ATTRIBUTE, SUPPRESSED }
+    public enum Context { CODE, SEMANTIC, MEMBER, ATTRIBUTE, SUPPRESSED }
     public enum Kind { TYPE, FUNCTION, VARIABLE, MACRO, FIELD, NAMESPACE }
-    record Candidate(String name, String type, Kind kind) { }
-    record Result(Context context, List<Candidate> candidates) { }
+    public record Candidate(String name, String type, Kind kind) { }
+    public record Result(Context context, List<Candidate> candidates, Map<String, Set<Signature>> functions) {
+        Result(Context context, List<Candidate> candidates) {
+            this(context, candidates, Map.of());
+        }
+    }
+
+    /** A name position, in normalized document coordinates. Fields use Type.field keys. */
+    public record Site(String key, Kind kind, int offset) { }
+
+    public record Constant(String name, String type, String declaration, int offset) { }
+
+    /** Only the exports survive indexing. No token lists or function bodies are retained. */
+    public static final class Library {
+        private final Map<String, Candidate> globals = new LinkedHashMap<>();
+        private final Map<String, Map<String, Candidate>> structures = new LinkedHashMap<>();
+        private final Map<String, List<Signature>> functions = new LinkedHashMap<>();
+        private final Map<String, Map<String, List<Signature>>> methods = new LinkedHashMap<>();
+        private final List<Site> sites = new ArrayList<>();
+        private final List<Constant> constants = new ArrayList<>();
+
+        public static Library read(CharSequence source) {
+            Library result = new Library();
+            Parser parser = new Parser(source, true, source.length(), result);
+            result.structures.putAll(parser.structures);
+            result.functions.putAll(parser.functions);
+            result.methods.putAll(parser.methods);
+            for (Symbol symbol : parser.symbols) {
+                if (symbol.exported && symbol.end > source.length()) {
+                    result.globals.put(symbol.candidate.name, symbol.candidate);
+                }
+            }
+            return result;
+        }
+
+        public List<Constant> constants() { return List.copyOf(constants); }
+        public List<Site> sites() { return List.copyOf(sites); }
+        public List<Signature> signatures(String name) {
+            return functions.getOrDefault(name, List.of()).stream().distinct().toList();
+        }
+
+        public void addMacro(String name) {
+            globals.putIfAbsent(name, new Candidate(name, "macro", Kind.MACRO));
+        }
+
+        public void merge(Library next) {
+            globals.putAll(next.globals);
+            next.structures.forEach((name, fields) ->
+                    structures.computeIfAbsent(name, k -> new LinkedHashMap<>()).putAll(fields));
+            mergeOverloads(functions, next.functions);
+            next.methods.forEach((name, overloads) ->
+                    mergeOverloads(methods.computeIfAbsent(name, k -> new LinkedHashMap<>()), overloads));
+        }
+
+        private static void mergeOverloads(Map<String, List<Signature>> into, Map<String, List<Signature>> from) {
+            from.forEach((name, list) -> into.computeIfAbsent(name, k -> new ArrayList<>()).addAll(list));
+        }
+    }
 
     /** One declared parameter, kept as written so the popup can highlight exactly it. */
     public record Parameter(String type, String name) {
@@ -130,9 +186,13 @@ public final class HlslCompletionAnalysis {
     }
 
     static Result analyze(CharSequence source, int offset, List<CharSequence> includes) {
+        return analyze(source, offset, includes, null);
+    }
+
+    public static Result analyze(CharSequence source, int offset, List<CharSequence> includes, Library library) {
         if (isSuppressed(source, offset)) return new Result(Context.SUPPRESSED, List.of());
         Parser parser = new Parser(source, false, offset);
-        Visible scope = visibleAt(parser, offset, includes);
+        Visible scope = visibleAt(parser, offset, includes, library);
         Map<String, Candidate> visible = scope.symbols();
         Map<String, Map<String, Candidate>> structures = scope.structures();
         int prefixStart = Math.min(offset, source.length());
@@ -166,7 +226,7 @@ public final class HlslCompletionAnalysis {
         for (Candidate candidate : visible.values()) {
             if (!candidate.name.contains("::")) unqualified.add(candidate);
         }
-        return new Result(Context.CODE, unqualified);
+        return new Result(Context.CODE, unqualified, scope.functions());
     }
 
     /**
@@ -201,11 +261,17 @@ public final class HlslCompletionAnalysis {
     private record Visible(Map<String, Candidate> symbols, Map<String, Map<String, Candidate>> structures,
                            Map<String, Set<Signature>> functions, Map<String, Map<String, Set<Signature>>> methods) { }
 
-    private static Visible visibleAt(Parser parser, int offset, List<CharSequence> includes) {
+    private static Visible visibleAt(Parser parser, int offset, List<CharSequence> includes, Library library) {
         Map<String, Candidate> visible = new LinkedHashMap<>();
         Map<String, Map<String, Candidate>> structures = new LinkedHashMap<>();
         Map<String, Set<Signature>> functions = new LinkedHashMap<>();
         Map<String, Map<String, Set<Signature>>> methods = new LinkedHashMap<>();
+        if (library != null) {
+            visible.putAll(library.globals);
+            structures.putAll(library.structures);
+            addSignatures(library.functions, functions);
+            addMethods(library.methods, methods);
+        }
         for (CharSequence include : includes) {
             Parser imported = new Parser(include, true);
             structures.putAll(imported.structures);
@@ -277,7 +343,7 @@ public final class HlslCompletionAnalysis {
                 if (type == HlslTokenTypes.LINE_COMMENT || type == HlslTokenTypes.PREPROCESSOR) return true;
                 if (type == HlslTokenTypes.BLOCK_COMMENT && (inside || !endsWith(source, start, end, "*/"))) return true;
                 if (type == HlslTokenTypes.STRING && (inside || end <= start + 1 || source.charAt(end - 1) != '"')) return true;
-                if (type == HlslTokenTypes.NUMBER) return true;
+                if (type == HlslTokenTypes.NUMBER && start < offset) return true;
             }
             if (start > offset) break;
             lexer.advance();
@@ -297,6 +363,10 @@ public final class HlslCompletionAnalysis {
      * {@code float4(...)} are not calls, so they produce nothing rather than a misleading popup.
      */
     public static CallInfo callAt(CharSequence source, int offset, List<CharSequence> includes) {
+        return callAt(source, offset, includes, null);
+    }
+
+    public static CallInfo callAt(CharSequence source, int offset, List<CharSequence> includes, Library library) {
         if (isSuppressed(source, offset)) return null;
         int position = Math.min(offset, source.length());
         Parser parser = new Parser(source, false, position);
@@ -308,7 +378,7 @@ public final class HlslCompletionAnalysis {
         String name = parser.tokens.get(open - 1).text;
         if (NOT_A_CALL.contains(name)) return null;
         int argument = argumentIndex(parser, open, position);
-        Visible scope = visibleAt(parser, position, includes);
+        Visible scope = visibleAt(parser, position, includes, library);
         if (parser.is(open - 2, ".")) {
             // A method belongs to the type of its receiver, never to a global function of the same name.
             String receiver = parser.expressionType(open - 3, scope.symbols(), scope.structures());
@@ -352,6 +422,21 @@ public final class HlslCompletionAnalysis {
         for (Map.Entry<String, List<Signature>> entry : from.entrySet()) {
             into.computeIfAbsent(entry.getKey(), key -> new LinkedHashSet<>()).addAll(entry.getValue());
         }
+    }
+
+    /** Resolve fields through their receiver. Never jump to the first field with a matching spelling. */
+    public static String referenceKey(CharSequence source, int start, String name, Library library) {
+        Parser parser = new Parser(source, false, start);
+        int prev = parser.before(start);
+        if (parser.is(prev, ".")) {
+            Visible scope = visibleAt(parser, start, List.of(), library);
+            String type = parser.expressionType(prev - 1, scope.symbols, scope.structures);
+            return type == null ? null : structureKey(type, scope.structures) + "." + name;
+        }
+        if (parser.isScope(prev - 1) && parser.name(prev - 2)) {
+            return parser.qualifiedText(parser.qualifiedStart(prev - 2), prev - 2) + "::" + name;
+        }
+        return name;
     }
 
     /** The '(' opening the call the caret is inside, or -1 when the caret is not inside a call. */
@@ -557,7 +642,14 @@ public final class HlslCompletionAnalysis {
             this(source, exportsOnly, source.length());
         }
 
+        final Library exports;
+
         Parser(CharSequence source, boolean exportsOnly, int completionOffset) {
+            this(source, exportsOnly, completionOffset, null);
+        }
+
+        Parser(CharSequence source, boolean exportsOnly, int completionOffset, Library exports) {
+            this.exports = exports;
             this.source = source;
             this.exportsOnly = exportsOnly;
             this.completionOffset = completionOffset;
@@ -785,6 +877,11 @@ public final class HlslCompletionAnalysis {
                 }
                 return bodyEnd + 1;
             }
+            // Only top-level const declarations may be suggested outside their own translation unit.
+            boolean globalConstant = false;
+            if (exports != null && scope == Scope.GLOBAL && namespace.isEmpty() && !typedef) {
+                for (int q = from; q < typeStart; q++) globalConstant |= is(q, "const");
+            }
             while (true) {
                 String declaredType = type.toString();
                 while (is(i, "[")) {
@@ -793,6 +890,23 @@ public final class HlslCompletionAnalysis {
                 }
                 if (i < to && !is(i, ";") && !is(i, ",") && !is(i, ":") && !is(i, "=") && !is(i, ")")) return from;
                 add(declaredName, declaredType, typedef ? Kind.TYPE : Kind.VARIABLE, scopeEnd, scope, fields);
+                if (globalConstant && is(i, "=")) {
+                    Token constant = tokens.get(declaredName);
+                    int end = i + 1;
+                    while (end < to && !is(end, ";") && !is(end, ",")) {
+                        if (is(end, "(") || is(end, "[") || is(end, "{")) end = close(end, to);
+                        end++;
+                    }
+                    if (end < to) {
+                        String header = source.subSequence(tokens.get(from).start, tokens.get(typeStart).start)
+                                .toString().strip().replaceAll("\\s+", " ");
+                        int stop = tokens.get(end).start;
+                        int limit = Math.min(stop, constant.start + 128);
+                        String body = source.subSequence(constant.start, limit).toString().strip().replaceAll("\\s+", " ");
+                        String signature = header + " " + type + " " + body + (limit < stop ? "…" : ";");
+                        exports.constants.add(new Constant(constant.text, declaredType, signature, constant.start));
+                    }
+                }
                 int declarationEnd = find(i, to, ";", ",");
                 document(declaredName, typedef ? Kind.TYPE : Kind.VARIABLE, tokens.get(typeStart).start,
                         declarationEnd < tokens.size() ? tokens.get(declarationEnd).start : tokens.get(i).end);
@@ -816,10 +930,12 @@ public final class HlslCompletionAnalysis {
             if (name.text.contains("IntellijIdeaRulezzz")) return;
             if (scope == Scope.FIELDS) {
                 Kind member = kind == Kind.FUNCTION ? Kind.FUNCTION : Kind.FIELD;
+                if (exports != null) exports.sites.add(new Site(structure + "." + name.text, member, name.start));
                 if (fields != null) fields.put(name.text, new Candidate(name.text, type, member));
                 return;
             }
             String qualified = scope == Scope.GLOBAL ? qualify(name.text) : name.text;
+            if (exports != null && scope == Scope.GLOBAL) exports.sites.add(new Site(qualified, kind, name.start));
             symbols.add(new Symbol(new Candidate(qualified, type, kind), name.end, scopeEnd, scope == Scope.GLOBAL));
         }
 
@@ -829,7 +945,7 @@ public final class HlslCompletionAnalysis {
         }
 
         void document(String name, Kind kind, int startOffset, int endOffset) {
-            if (declarations.containsKey(name)) return;
+            if (exports != null || declarations.containsKey(name)) return;
             int commentFrom = commentStart(source, startOffset);
             declarations.put(name, new Declaration(name, kind,
                     source.subSequence(commentFrom, startOffset).toString().strip(),

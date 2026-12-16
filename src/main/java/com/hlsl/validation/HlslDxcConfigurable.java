@@ -42,7 +42,7 @@ public class HlslDxcConfigurable implements Configurable {
 
     @Override
     public @Nls(capitalization = Nls.Capitalization.Title) String getDisplayName() {
-        return "HLSL / DXC";
+        return "Rendering - Hydrogen / DXC";
     }
 
     @Override
@@ -57,7 +57,7 @@ public class HlslDxcConfigurable implements Configurable {
         defaultEntryPointField = new JTextField();
         hlslVersionField = new JTextField();
         enableValidationCheckBox = new JCheckBox("Enable DXC validation");
-        validateIncludeFilesCheckBox = new JCheckBox("Compile include files independently (.hlsli, .fxh, .ush, .h, .inc)");
+        validateIncludeFilesCheckBox = new JCheckBox("Compile include files independently (.hlsli, .fxh, .h, .inc)");
         validateIncludeFilesCheckBox.setToolTipText("Normally include files need a parent shader's macros and declarations. A file-local profile or entry pragma also opts a file in.");
         treatWarningsAsErrorsCheckBox = new JCheckBox("Treat warnings as errors (-WX)");
         preprocessorDefinesField = new JTextField();

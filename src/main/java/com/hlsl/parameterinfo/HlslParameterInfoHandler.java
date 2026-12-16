@@ -1,6 +1,7 @@
 package com.hlsl.parameterinfo;
 
 import com.hlsl.HlslLanguage;
+import com.hlsl.unreal.UeWorkspace;
 import com.hlsl.completion.HlslCompletionAnalysis;
 import com.hlsl.completion.HlslIncludeIndex;
 import com.intellij.codeInsight.hint.ShowParameterInfoHandler;
@@ -99,7 +100,7 @@ public final class HlslParameterInfoHandler
      */
     public static boolean showAt(@Nullable Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         if (project == null || editor == null || editor.isDisposed() || file == null) return false;
-        if (file.getLanguage() != HlslLanguage.INSTANCE) return false;
+        if (file.getLanguage() != HlslLanguage.INSTANCE && !UeWorkspace.accepts(file)) return false;
         ShowParameterInfoHandler.invoke(project, editor, file, editor.getCaretModel().getOffset(), null, false);
         return true;
     }
@@ -111,10 +112,14 @@ public final class HlslParameterInfoHandler
 
     private static HlslCompletionAnalysis.CallInfo callAt(ParameterInfoContext context) {
         PsiFile file = context.getFile();
-        if (file.getLanguage() != HlslLanguage.INSTANCE) return null;
+        if (file.getLanguage() != HlslLanguage.INSTANCE && !UeWorkspace.accepts(file)) return null;
         Document document = PsiDocumentManager.getInstance(file.getProject()).getDocument(file);
         if (document == null) return null;
         CharSequence text = document.getImmutableCharSequence();
+        if (UeWorkspace.accepts(file)) {
+            return HlslCompletionAnalysis.callAt(text, context.getOffset(), List.of(),
+                    UeWorkspace.context(file, context.getOffset()).library);
+        }
         return HlslCompletionAnalysis.callAt(text, context.getOffset(), includeSources(file, text));
     }
 

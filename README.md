@@ -1,264 +1,102 @@
-# HLSL Language Support for CLion / Rider
+# <img src="src/main/resources/META-INF/pluginIcon.svg" width="36" alt=""> Rendering - Hydrogen
 
-Highlighting, completion, documentation, DXC validation and clang-format for HLSL files, aimed at shaders
-that are compiled by a C++ build system which passes its own preprocessor macros.
+**Rider / CLion 的 HLSL 与 Unreal Engine Shader 辅助插件** · [advance-cmd](https://github.com/advance-cmd) · [MIT](LICENSE)
 
-## Features
+在 `.ush` 里写一个函数调用，即使声明来自上层 `.usf` 先前包含的生成文件，也能查找函数、查看参数、跳到源码。支持独立 HLSL、Unity 光线追踪着色器和 UE 项目。
 
-### Writing code
+[安装与升级](#安装与升级) · [UE 示例](#ue-示例) · [入口与宏](#入口与宏) · [HLSL & Unity reference](docs/HLSL.md) · [构建与测试](#构建与测试)
 
-- Keywords, types, struct names, functions, variables, fields, semantics, numbers, strings and comments
-  are all coloured — including a shader's own helper functions and variables
-- Struct names are coloured at the declaration and at every usage, even when the struct comes from an
-  included file
-- Folding for blocks and block comments, `Ctrl+/` line comments, brace matching
-- Reformat Code through your own `clang-format`
-- **Indentation while typing**: Enter inside a block indents the new line, and a closing brace written on its
-  own line is put back at the column of the line that opened the block. A control statement written without
-  braces (`if`, `for`, `while`) indents its body as if the braces were there. Braces inside comments and
-  strings are not counted, and the indentation unit comes from the IDE's code style, so tabs stay tabs
-- **Pasting keeps the block's shape**: a pasted block is moved to the indentation of the line it lands on
-  instead of being indented on top of the indentation it already carried, so pasting the same block twice
-  does not push it deeper every time. A single-line comment pasted at the end of a line stays on that line
+## 安装与升级
 
-### Completion
+1. 使用 [Releases](https://github.com/advance-cmd/Rendering-Hydrogen/releases) 中的插件 ZIP，若没有对应版本，可按下文在本机构建。GitHub 的 **Source code** 压缩包不能直接安装。
+2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.0.zip`，按提示重启。
+3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.0`、开发者为 **advance-cmd**。
 
-- Members of a constant buffer, struct or included type, with access to members that are declared beyond
-  the file being edited
-- Resource intrinsics: sampling, level of detail, load and gather variants, mip levels, and the atomic
-  operations of writable buffers
-- Chained calls, so the members of a call's result are offered as well
-- Case-insensitive matching, which matters because HLSL names are CamelCase
-- Locals, globals, functions, structs, macros and `const` globals from the file and its include chain, and
-  semantics after a colon
-- In a helper that another shader includes, what the shaders including it declare before their `#include`
-  of it, together with what they include up to there, such as a constant buffer struct declared by the
-  header that includes the helper. The chain is the one the helper is validated through, so
-  `// #pragma hlsl root Main.hlsl` picks it here as well, and the helper's own declarations still win
-- Semantics are offered after a colon even while the function they belong to has no body yet, and
-  `register` and `packoffset` are inserted with their parentheses
-- Attributes in square brackets, such as `[numthreads(8, 8, 1)]`, `[unroll]` or `[domain("tri")]`: accepting
-  one with Enter, Tab or a click inserts its parentheses with the caret inside them, and the closing bracket
-  when it is missing
-- Built-in functions are inserted with their parentheses
-- The popup stays closed while a declaration is being written, so naming a new variable does not offer the
-  global vocabulary
-- Names a namespace declares, after the namespace and `::`: `UnifiedRT::` offers its constants, structs and
-  functions, and opens by itself when the second colon is typed. A variable of a qualified type such as
-  `UnifiedRT::Hit` offers the struct's fields and methods, and namespaced functions and struct methods have
-  parameter info. What a namespace declares is not offered among the global names
+本分支保留 `com.hlsl.dx12.support`，可从 **HLSL Language Support (DX12) 1.11.9** 直接升级。旧目录名可能是 `CLionHlslPlugin`。请使用 IDE 的升级流程，不要将两个版本并排解压进插件目录。若单独安装了上游插件 `com.hlsl.plugin`，请先禁用其中一个，避免重复注册 HLSL 语言。
 
-### Documentation
+| 文件 | 使用方式 |
+| --- | --- |
+| `.usf`、`.ush` | 保留 Rider 的 USF、USH、HLSL Header 等原有关联。在 C++、纯文本或本插件的 HLSL 语言通道补充候选，保留原生提供器。 |
+| `.hlsl`、`.hlsli`、`.urtshader` | 使用本插件的 HLSL 高亮、补全、参数提示、导航和可选 DXC 检查。若关联冲突，可按编辑器提示选择 **Open … with Rendering - Hydrogen**。 |
 
-- Hover or `Ctrl+Q` on a function, variable, struct or macro shows its declaration together with the
-  comment written above it, resolved through the include chain and, in a helper, through what the shaders
-  including it declare before their `#include` of it
-- A function's attributes, such as the `[numthreads(8, 8, 1)]` of a compute shader, are shown with its
-  declaration and do not cut it off from the comment above them
-- Plain hover needs *Show quick documentation on hover* enabled in the IDE
-- **Semantics are explained on hover**: `SV_Target`, `SV_Position`, `TEXCOORD0`, `POSITION`, `register` and
-  the interpolation modifiers (`linear`, `centroid`, `nointerpolation`, `noperspective`, `sample`) say what
-  the pipeline does with them. The text comes in English and in Chinese, switchable under
-  **Settings → Tools → HLSL / DXC**
-- **Built-in functions, types and attributes are explained on hover**: intrinsics such as `reversebits` or
-  `lerp`, resource types such as `RWTexture2D` or `StructuredBuffer`, and attributes such as
-  `[numthreads(8, 8, 1)]` or `[unroll]` show their declaration and what they do, in the same language as the
-  semantics
-- Parameter info opens by itself after a function name is completed and when `(` or `,` is typed, with the
-  argument being edited highlighted and `↑`/`↓` to move through overloads. In a helper it knows the functions
-  the shaders including it declare before their `#include` of it. Methods of built-in resource types, such as
-  `GetDimensions` or `SampleLevel` of a texture, are looked up on the type of the resource they are called on,
-  and intrinsic functions such as `lerp` show their parameters as well
+插件描述符兼容范围为 JetBrains 平台 `241` 至 `261.*`，编译基线为 IntelliJ Community 2024.1。UE 测试以 Rider 2025.3 的 C++ 前端和 UE 5.7.4 为主。不同版本的原生补全与快捷键行为可能不同。
 
-### Navigation
+## UE 示例
 
-- Go to declaration (`Ctrl+Click` / `Ctrl+B`) for functions, variables and types, in the current file or in
-  any included file. In a helper it also reaches what the shaders including it declare before their
-  `#include` of it, such as a struct declared by the header that includes the helper
-- `Ctrl+Click` on an intrinsic function, a built-in type or an attribute opens its declaration in a read-only
-  built-ins file that the plugin generates, with the description written above each declaration
-- `Ctrl+Click` on the path of an `#include` opens the included file, found next to the shader or in a
-  directory above it, or in a Unity project by its `Packages/` or `Assets/` path
+打开 `Engine/Shaders/Private/ShadingModelsMaterial.ush`。首次使用需等待后台扫描，可右键选择 **Rendering - Hydrogen: Shader Context** 查看状态。
 
-### Live templates
+| 在编辑器中操作 | 可检查的结果 |
+| --- | --- |
+| 输入 `GetMaterial`，按 `Ctrl+Space` | 候选包含 `GetMaterialSubsurfaceDataRaw` 和 `GetMaterialCustomData0`，显示参数和返回类型 |
+| 输入左括号或在参数中按 `Ctrl+P` | 查看 `FPixelMaterialInputs PixelMaterialInputs`，当前参数高亮 |
+| 在函数名上按 `Ctrl+B` 或 `Ctrl+Click` | 未提供实际生成代码时跳到 `MaterialTemplate.ush`，候选注明 `template fallback` |
+| 在 `FGBufferData` 变量后输入 `.` | 可选 `CustomData` 等字段，能跳到结构体声明内的对应字段 |
+| 在 `#if MATERIAL_SHADINGMODEL_SUBSURFACE` 的宏名上跳转 | 对照 `Definitions.usf` 中的默认定义和 `HLSLMaterialTranslator.cpp` 中的 `SetDefine` 候选 |
 
-Press `Tab` after the abbreviation to expand it.
+如果 Rider 拦截某个快捷键，可将光标放在符号或实参上，从 **Tools** 或右键菜单打开 **Rendering - Hydrogen: Shader Context** 直接查看签名和跳转目标。
 
-| Abbreviation | Expands to |
-|---|---|
-| `struct` | an empty struct definition |
-| `cbuffer` | an empty constant buffer bound to a register |
+没有 UE 源码也可以试 [独立样例](examples/ue/Engine/Shaders/Private/Layer.ush)。在 `Layer.ush` 里补全 `SampleLayer`、查看 `input.`，再从 `USE_LAYER_TINT` 跳到两处来源。样例只用于编辑器验证，无需编译。
 
-### Validation (DXC)
+### 独立头文件里的全局常量
 
-- Errors and warnings from the DirectX Shader Compiler, inline as you type
-- The compiler's explanation is attached to the message, so a failed call reports why it failed and not
-  just that it did
-- A diagnostic underlines the symbol it is about, not the rest of the line: the name is taken from the
-  compiler's own message, so a mistake in an expression no longer paints a red line to the semicolon
+在尚未接进入口的 `.ush` 中输入 `P` 或 `PI`。自动补全和 `Ctrl+Space` 都能从着色器索引发现 `PI`，显示声明、`MaterialFloat` 类型及 `/Engine/Private/Common.ush` 来源。`visibility unconfirmed` 表示当前包含链尚未证明这个常量可用。接受候选只插入符号名，跳转可查看原声明。
 
-## Colours
+若真实入口在包含这个 helper 前已经直接或间接包含 `Common.ush`，补全会使用该入口的可见声明。索引支持 `const static`、`static const` 及自定义类型名。局部常量、结构体字段和 C++ 同名常量不会作为跨文件全局常量推荐。无需为了补全给着色器添加 C++ 头文件。
 
-Function calls, struct names and local variables are plain text in the IDE, so the plugin's colour keys
-carry their own values, one for light and one for dark themes.
+## 入口与宏
 
-| Element | Dark | Light |
-|---|---|---|
-| Types and struct names | `#4EC9B0` | `#0E7C6B` |
-| Functions and methods | `#FFC66D` | `#00627A` |
-| Built-in functions | as functions, *italic* | as functions, *italic* |
-| Members after a dot | `#C77DBB` | `#871094` |
-| Variables | `#9CDCFE` | `#1B5E9C` |
-| Semantics | `#B5CEA8` | `#9E880D` |
+例如，桌面 Base Pass 的可见性由以下顺序决定。
 
-Keywords, numbers, strings and comments follow your theme. Every entry can be changed or reset to
-*inherit* under **Settings → Editor → Color Scheme → HLSL**.
+```text
+BasePassPixelShader.usf
+  ├─ /Engine/Generated/Material.ush  → 生成代码或 MaterialTemplate.ush
+  ├─ DeferredShadingCommon.ush       → FGBufferData
+  └─ ShadingModelsMaterial.ush       → 当前编辑位置
+```
 
-## DXC validation
+插件在后台读取着色器包含关系和 C++ 着色器注册点。沿入口到当前文件的路径，只导入每个父文件在对应 include 之前的声明。没有注册信息时，使用包含图推断的顶层 `.usf`。多个入口的候选默认合并，**Shader Context → Pin entry** 可固定入口，**Pin capture** 可选择一次编译记录。选择会保存在当前项目的本地工作区。
 
-### Setup
+| 标签 | 含义 |
+| --- | --- |
+| `HLSL default` | `#ifndef` 下的默认定义，编译器可能已传入其他值 |
+| `SetDefine candidate` | C++ 可能设置的值或表达式，插件不执行 C++ |
+| `capture candidate` | 与入口匹配的 ShaderDebugInfo 转储，可能属于其他材质或排列 |
+| `selected capture` | 所选转储里实际记录的值或代码，仅代表这一次编译 |
+| `template fallback` | UE 材质模板中可定位的声明，无法据此还原具体材质图 |
 
-1. **Settings → Tools → HLSL / DXC**
-2. The executable is auto-detected from `PATH`, the Windows SDK and the Vulkan SDK, and can be set by hand
-3. Defaults are shader profile `ps_6_6`, entry point `main`, HLSL version `2021`
+因此同一宏同时出现默认值 `0` 和候选值 `1` 是正常的。打开着色器建立索引后，还能从 C++ 的 `SetDefine` 宏名字符串反查可见的 HLSL 默认定义。插件也可识别遵循相同模式的自定义着色模型，无需为补全向引擎注入代码。
 
-Profile, entry point and HLSL version can be overridden per file, in a pragma comment.
+### 设置与排查
 
-### Helpers included by other shaders
+**Settings → Tools → Rendering - Hydrogen / Unreal Engine** 的各项均可留空。
 
-A helper is often written to be included after the declarations it uses: a shared header declares a constant
-buffer struct and then includes the helper that takes it as a parameter. Compiled on its own the helper would
-report those declarations as undefined, so it is compiled the way the build compiles it:
+- **Engine / Project** 从打开的引擎文件、项目目录和 UBT 生成的 `Intermediate/ProjectFiles/UE5.vcxproj` 尝试定位。源码引擎与游戏分盘时，可手工选择含 `Engine` 的目录和含 `.uproject` 的目录。
+- **Shader entry** 可填文件名或完整虚拟路径。**Platform** 例如 `PCD3D_SM6`，用于筛选 `Intermediate/ShaderAutogen` 和项目的调试转储。
+- **Generated Material.ush** 可指定已导出的生成头。**ShaderDebugInfo .usf capture** 可指定 `Saved/ShaderDebugInfo` 中与入口同名的 UE 转储。读取带 `DumpShaderDefinesAsCommentedCode` 标记的宏和 `#line` 指向生成材质的片段。未记录的符号仍可回退到模板。
+- **Virtual directories** 每行一个映射，例如 `/Plugin/Example=D:/Example/Shaders`。默认处理相对路径、`/Engine`、`/Project` 和当前着色器所属插件的常规目录。自定义虚拟前缀需显式映射。
+- 文件改动及未保存的编辑会触发延迟刷新。如果外部工具重新生成了文件而 IDE 尚未识别，使用 **Shader Context → Rebuild shader index**。
 
-- The plugin finds the shaders that include the file, directly or through other includes, in the file's
-  directory and below the directory above it, and compiles the one at the top of the chain
-- Every file of the chain is compiled with its unsaved edits
-- Only the diagnostics inside the edited file are shown, each saying which shader it was compiled through;
-  the shader's own mistakes are reported when that shader is opened
-- Profile, entry point and HLSL version come from that shader
-- When several shaders include the file, the one fewest includes away is taken, and between those the
-  first by path. `// #pragma hlsl root Main.hlsl` picks one by name
-- A file with its own `profile` or `entry` pragma is compiled on its own
+分析器不运行完整 UE 预处理器，不会计算任意条件表达式、展开所有宏或模拟 ShaderCompileWorker。条件分支、重载和不同入口可能同时给出候选。C++ 扫描集中在项目源码和引擎的 Materials、Renderer、RenderCore 相关目录。默认最多合并 32 个入口，自动读取最多 64 份转储，单文件上限 4 MiB。缺少实物的其他虚拟头可能无法解析。对 `.usf` 和 `.ush` 不运行独立 DXC 诊断。
 
-### Build macros
+## 构建与测试
 
-A build system passes macros that a standalone compiler run does not see. Without them the plugin reports
-undeclared identifiers for correct code, and skips every guarded block.
+Windows 上需要 JDK 17 或 21。仓库包含 Gradle Wrapper，首次构建需下载平台依赖。
 
-- Detection is on by default: the plugin reads the shader macro tables of the project and passes the macros
-  the shader mentions, and never guesses values that are runtime expressions or that differ between passes.
-  When the project model does not expose the C++ sources, the scan falls back to the directory holding the
-  solution, project or CMake file above the shader
-- Defines entered by hand in the settings page take precedence over detection
-- The settings page shows what detection resolved, the quickest way to check that a macro really is defined
-  for the compile
+```powershell
+.\gradlew.bat test buildPlugin
+```
 
-### Noise policy
+安装包位于 `build/distributions/`。默认测试使用独立样例。要额外验证本机 UE 和 Rider，可在 PowerShell 中替换下面的示例路径。
 
-Validation stays quiet so that real problems stand out.
+```powershell
+$env:HYDROGEN_UE_ROOT = 'D:\UE'
+$env:HYDROGEN_UE_PROJECT = 'D:\Projects\ExampleGame'
+$env:HYDROGEN_RIDER_HOME = 'D:\JetBrains\Rider'
+.\gradlew.bat test --tests 'com.hlsl.unreal.*'
+```
 
-- Warnings use the compiler's default set. The extra groups (unused variables and parameters, unreachable
-  code, uninitialized values, conversions, effects syntax) and the full clang warning set are opt-in
-- Diagnostics from include files are dropped unless *Compile include files independently* is enabled,
-  because their coordinates do not refer to a line of the file being edited. A helper compiled through the
-  shader that includes it shows only its own diagnostics
-- Positionless compiler chatter is not reported
-- At most five file-level annotations are shown, followed by a summary line
+可选测试在 IntelliJ 平台测试环境中加载 Rider 2025.3 自带的 JBR、文件类型、C++ 词法器和解析器，用只读查看器检查本机 UE 源码。此测试不启动完整的 Rider 后端。可用 `HYDROGEN_TEST_MACRO` 额外检查 helper 中某个自定义着色模型宏的默认值与 C++ 设置点。另可设置 `HYDROGEN_TEST_HEADER` 指向使用 `(PI` 表达式的本地测试头文件，检查两种补全触发方式。独立 HLSL 和 Unity 的额外私有样例可通过 `HLSL_TEST_SOURCE_DIR` 与 `HLSL_UNITY_PROJECT` 提供。不需要将这些文件提交到仓库。
 
-## Unity
+## 许可与致谢
 
-Unity's Unified Ray Tracing shaders (`.urtshader`) open as HLSL files.
-
-- **Includes by project path**: `#include "Packages/com.unity.render-pipelines.core/..."` and
-  `#include "Assets/..."` are resolved against the Unity project, the directory above the shader that holds
-  `Packages/manifest.json` and `Library/PackageCache`. A package embedded in `Packages/` comes first, then the
-  downloaded copy in `Library/PackageCache/<package>@<hash>/`, whatever its hash. Completion, hover,
-  `Ctrl+Click` and DXC all resolve includes this way, and nothing is ever written into the Unity project
-- **Namespaces**: see Completion; hover and `Ctrl+Click` reach a function such as
-  `UnifiedRT::TraceRayClosestHit` in the package
-- **DXC**: a `.urtshader` is compiled the way Unity's importer builds its hardware ray tracing variant:
-  `#define UNIFIED_RT_BACKEND_HARDWARE`, the shader, then Unity's `HardwareRaygenShader.hlsl`, as a `lib_6_3`
-  library without an entry point (a `profile` pragma still wins). The package files the shader reaches are
-  copied into the temporary compile directory under their `Packages/` paths, so DXC finds them, and the
-  diagnostics keep the shader's own line numbers. The compute variant is not checked. Files in
-  `Library/PackageCache` are not validated on their own
-- **Rider**: Rider's Unity support registers `.urtshader` for its own HLSL type, which only highlights. When a
-  `.urtshader` opens with that type, a banner offers **Open \*.urtshader with HLSL File**. By hand: under
-  **Settings → Editor → File Types**, remove `*.urtshader` from **HLSL** and add it to **HLSL File**
-
-## clang-format
-
-The IDE's clang-format integration does not engage on these files, so Reformat Code is routed through
-clang-format by the plugin.
-
-1. **Settings → Tools → HLSL / clang-format**
-2. The executable is auto-detected from `PATH`, and the path and a fallback style can be set by hand
-3. Run Reformat Code (`Ctrl+Alt+L`) on an HLSL file
-
-The configuration file is found by walking up from the file's directory, and range formatting works too.
-
-## Settings reference
-
-*Settings → Tools → HLSL / DXC*
-
-| Setting | Default | Notes |
-|---|---|---|
-| DXC executable path | auto-detect | `PATH` → Windows SDK → Vulkan SDK |
-| Default shader profile | `ps_6_6` | overridden by the per-file pragma |
-| Default entry point | `main` | overridden by the per-file pragma |
-| HLSL version | `2021` | overridden by the per-file pragma |
-| Preprocessor defines | empty | `NAME=VALUE`, separated by `;`, `,` or spaces; wins over detection |
-| Detect build macros from the project | on | reads the shader macro tables |
-| Enable DXC validation | on | |
-| Compile include files independently | off | also validates `.hlsli`, `.fxh`, `.ush`, `.h`, `.inc`, through the shader that includes them |
-| Treat warnings as errors | off | |
-| Enable clang's full warning set | off | noisy; expect warnings on correct HLSL |
-| Extra warning groups | all off | unused variables and parameters, unreachable code, uninitialized values, conversions, effects syntax |
-| Additional DXC arguments | empty | include directories and similar |
-
-## Supported file extensions
-
-`hlsl`, `hlsli` and Unity's `urtshader` are registered out of the box. Add more (`fx`, `fxh`, `vsh`, `psh`, `gsh`, `csh`, …)
-under **Settings → Editor → File Types → HLSL File**.
-
-## Installation
-
-1. Download the latest `.zip` from the [Releases](../../releases) page, or build it yourself
-2. **Settings → Plugins → ⚙ → Install Plugin from Disk…**
-3. Select the `.zip` and restart the IDE
-
-## Building
-
-Requires JDK 17 or newer. Build the plugin with the Gradle `buildPlugin` task; the archive lands in
-`build/distributions/`.
-
-## Tests
-
-Run the Gradle `test` task. The suite covers the lexer, the declaration reader behind completion, parameter
-info and hover documentation, the built-in declarations, the include index and include navigation, DXC
-diagnostic parsing, and IDE-level fixtures that run the real completion contributor and parameter info
-handler.
-
-Some tests check completion and documentation against the untrimmed shader sources of a real project. Those
-sources are not in the repository, so the build skips the test classes that need them unless the sources are
-provided: put them in `src/test/resources/dx12`, or point the `HLSL_TEST_SOURCE_DIR` environment variable at
-a directory that holds them. Two more tests check every `.urtshader` of a real Unity project, read-only, when
-the `HLSL_UNITY_PROJECT` environment variable points at one. With the sources in place the whole suite runs —
-274 tests.
-
-## Compatibility
-
-- IntelliJ Platform 2024.1 – 2026.1 (`since-build` 241, `until-build` 261.*), built against IntelliJ
-  Community 2024.1
-- CLion and Rider, including projects whose C++ sources live outside the IDE's content roots
-- Coexists with the C/C++ plugin, which may receive the same files through the C++ project
-
-## Known gaps
-
-- The editor-side analysis is deliberately light: no full PSI, no navigation into one candidate of an
-  overload set, no rename or refactor
-- Type checking is delegated to the compiler; HLSL semantics are not re-implemented
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
+由 [advance-cmd](https://github.com/advance-cmd) 维护。基于 [efimco/CLion-Rider-HLSL-Plugin](https://github.com/efimco/CLion-Rider-HLSL-Plugin)，保留 DOCC 的原始版权声明和 [MIT 许可证](LICENSE)。本仓库不分发 Unreal Engine 源码、材质或本地编译转储。

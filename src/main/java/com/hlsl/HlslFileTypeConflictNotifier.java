@@ -41,9 +41,9 @@ public final class HlslFileTypeConflictNotifier implements EditorNotificationPro
         String current = file.getFileType().getName();
         return editor -> {
             EditorNotificationPanel panel = new EditorNotificationPanel(editor, EditorNotificationPanel.Status.Warning);
-            panel.setText("*." + extension + " files are opened as \"" + current + "\", so HLSL completion, "
+            panel.setText("*." + extension + " files are opened as \"" + current + "\", so Rendering - Hydrogen completion, "
                     + "navigation and DXC checks are off for them.");
-            panel.createActionLabel("Open *." + extension + " with HLSL File", () -> {
+            panel.createActionLabel("Open *." + extension + " with Rendering - Hydrogen", () -> {
                 useHlslFileFor(extension);
                 EditorNotifications.getInstance(project).updateAllNotifications();
             });

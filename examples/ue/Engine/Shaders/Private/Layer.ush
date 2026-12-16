@@ -1,0 +1,12 @@
+#ifndef USE_LAYER_TINT
+#define USE_LAYER_TINT 0
+#endif
+
+float4 ApplyLayer(LayerInput input)
+{
+#if USE_LAYER_TINT
+    return SampleLayer(input, input.Opacity);
+#else
+    return input.Tint;
+#endif
+}

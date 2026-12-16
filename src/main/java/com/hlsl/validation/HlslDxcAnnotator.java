@@ -142,6 +142,8 @@ public class HlslDxcAnnotator extends ExternalAnnotator<HlslDxcAnnotator.Collect
         VirtualFile virtualFile = file.getVirtualFile();
         // The built-ins file only lists declarations for reading; compiling it would report every one of them.
         if (virtualFile == null || HlslBuiltins.isBuiltinsFile(virtualFile)) return null;
+        // Unreal supplies virtual headers and permutation defines through its own compiler.
+        if (com.hlsl.unreal.UeWorkspace.isShader(virtualFile)) return null;
         // A package Unity downloaded is Unity's to compile, as part of the shaders that include it.
         if (HlslUnityPaths.isInPackageCache(virtualFile)) return null;
         Document document = FileDocumentManager.getInstance().getDocument(virtualFile);
@@ -318,7 +320,7 @@ public class HlslDxcAnnotator extends ExternalAnnotator<HlslDxcAnnotator.Collect
         String dxcPath = info.settings.dxcPath;
         if (dxcPath == null || dxcPath.isBlank()) dxcPath = HlslDxcSettings.autoDetectDxc();
         if (dxcPath == null || dxcPath.isBlank()) {
-            return message(info, "DXC not found. Configure the compiler in Settings → Tools → HLSL / DXC.");
+            return message(info, "DXC not found. Configure the compiler in Settings → Tools → Rendering - Hydrogen / DXC.");
         }
 
         Path tempDirectory = null;
@@ -625,7 +627,7 @@ public class HlslDxcAnnotator extends ExternalAnnotator<HlslDxcAnnotator.Collect
         Matcher matcher = UNDECLARED_IDENTIFIER.matcher(message);
         if (matcher.find() && matcher.group(1).equals(matcher.group(1).toUpperCase(Locale.ROOT))) {
             return "DXC: " + message + " — the build system may pass " + matcher.group(1)
-                    + " as a macro; add it under Settings → Tools → HLSL / DXC → Preprocessor defines.";
+                    + " as a macro; add it under Settings → Tools → Rendering - Hydrogen / DXC → Preprocessor defines.";
         }
         return "DXC: " + message;
     }

@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +46,7 @@ public final class HlslIncludeIndex {
     }
 
     /** An {@code #include} as written: the path it names, and the offset its directive starts at. */
-    private record Include(String path, int offset) { }
+    public record Include(String path, int offset) { }
 
     private static final class Entry {
         final long modificationStamp;
@@ -92,6 +93,8 @@ public final class HlslIncludeIndex {
      */
     public @NotNull List<CharSequence> collectVisibleSources(@Nullable VirtualFile file, @NotNull CharSequence text) {
         if (file == null) return Collections.emptyList();
+        // Unreal has its own asynchronous compilation graph. Never run the legacy parent walk on it.
+        if (com.hlsl.unreal.UeWorkspace.isShader(file)) return List.of();
         Entry own = getOrParse(file);
         if (own == null) return Collections.emptyList();
         List<CharSequence> result = new ArrayList<>();
@@ -207,6 +210,10 @@ public final class HlslIncludeIndex {
     }
 
     private static List<Include> parseDirectives(CharSequence source) {
+        return scanDirectives(source, (offset, directive) -> {});
+    }
+
+    public static List<Include> scanDirectives(CharSequence source, BiConsumer<Integer, String> visitor) {
         List<Include> includes = new ArrayList<>();
         HlslLexer lexer = new HlslLexer();
         lexer.start(source, 0, source.length(), 0);
@@ -217,6 +224,7 @@ public final class HlslIncludeIndex {
             if (type == HlslTokenTypes.PREPROCESSOR && directiveStart) {
                 String directive = source.subSequence(lexer.getTokenStart(), lexer.getTokenEnd()).toString()
                         .replace("\\\r\n", "").replace("\\\n", "");
+                visitor.accept(lexer.getTokenStart(), directive);
                 // Match only the directive itself: a #include in a macro body is not an include.
                 Matcher match = INCLUDE_PATTERN.matcher(directive);
                 if (match.find()) {
