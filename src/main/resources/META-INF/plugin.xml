@@ -10,8 +10,9 @@
         Based on the MIT-licensed CLion-Rider-HLSL-Plugin by DOCC.
     ]]></description>
     <change-notes><![CDATA[
-        Unreal Engine .usf and .ush support, generated material and macro context, and signature
-        previews. Keeps the existing DX12 plugin ID and Rider's native Unreal file associations.
+        Unreal Engine shader context, generated materials, macro navigation and signature previews.
+        Distinguishes detached constants from included declarations and dismisses conflicting C++ header
+        prompts for known shader constants. Keeps the existing DX12 plugin ID and Rider's UE file associations.
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
@@ -23,6 +24,10 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
     </actions>
+
+    <applicationListeners>
+        <listener class="com.hlsl.unreal.UeImportHints" topic="com.intellij.codeInsight.hint.EditorHintListener"/>
+    </applicationListeners>
 
     <projectListeners>
         <listener class="com.hlsl.unreal.UeWorkspace$OpenListener"

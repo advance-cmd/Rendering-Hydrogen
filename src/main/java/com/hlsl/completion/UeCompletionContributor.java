@@ -54,12 +54,14 @@ public final class UeCompletionContributor extends CompletionContributor impleme
             return;
         }
         Set<String> offered = new HashSet<>();
+        Set<String> shaderConstants = new HashSet<>();
         for (Candidate candidate : analysis.candidates()) {
             String name = candidate.name();
             if (!matcher.prefixMatches(name)) continue;
             offered.add(name);
             var constant = context.visibleConstant(name);
             if (constant != null && candidate.kind() == Kind.VARIABLE && candidate.type().equals(constant.constant().type())) {
+                shaderConstants.add(name);
                 lookup.addElement(constantItem(constant));
                 continue;
             }
@@ -94,9 +96,17 @@ public final class UeCompletionContributor extends CompletionContributor impleme
             for (var group : context.suggestedConstants()) {
                 String name = group.get(0).constant().name();
                 if (!offered.contains(name) && matcher.prefixMatches(name)) {
+                    shaderConstants.add(name);
                     for (var suggestion : group) lookup.addElement(constantItem(suggestion));
                 }
             }
+        }
+        // Another provider may attach a C++ auto-import handler to the same spelling. Keep unrelated
+        // native candidates, but let only the HLSL item handle insertion of a known shader constant.
+        if (!shaderConstants.isEmpty() && !prefix.isEmpty() && file.getLanguage().getID().equals("C++")) {
+            result.runRemainingContributors(parameters, next -> {
+                if (!shaderConstants.contains(next.getLookupElement().getLookupString())) result.passResult(next);
+            });
         }
     }
 

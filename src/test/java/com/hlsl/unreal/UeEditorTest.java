@@ -12,6 +12,10 @@ import com.intellij.psi.PsiManager;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import com.intellij.codeInsight.lookup.LookupElementPresentation;
+import com.intellij.codeInsight.hint.EditorHintListener;
+import com.intellij.codeInsight.hint.HintUtil;
+import com.intellij.ui.LightweightHint;
+import com.intellij.ui.HintHint;
 import com.intellij.codeInsight.navigation.actions.GotoDeclarationAction;
 import com.intellij.lang.parameterInfo.LanguageParameterInfo;
 import com.intellij.openapi.application.WriteAction;
@@ -208,10 +212,35 @@ public class UeEditorTest extends BasePlatformTestCase {
         myFixture.finishLookup(com.intellij.codeInsight.lookup.Lookup.NORMAL_SELECT_CHAR);
         assertEquals(text.replace("(P ", "(PI "), myFixture.getEditor().getDocument().getText());
         assertTargets(start + 1, "PI", "Common.ush");
+        assertFalse("A C++ auto-import prompt should be dismissed",
+                keepsQuestion("使用宏 'PI' (#include \"Math/Example.h\")? (Alt+Enter应用或Esc取消)"));
+        assertTrue(keepsQuestion("Import 'PI' (#include \"Common.ush\")?"));
+        assertTrue(keepsQuestion("Import 'PITCH' (#include \"Example.h\")?"));
+        assertTrue(keepsQuestion("Error in #include \"Example.h\""));
         if (detached) {
             var ref = new com.hlsl.navigation.HlslSymbolReference(myFixture.getFile().findElementAt(start));
             assertNull("Discovery should not resolve a PSI reference", ref.resolve());
         }
+    }
+
+    private boolean keepsQuestion(String label) {
+        var hint = new LightweightHint(HintUtil.createQuestionLabel(label)) {
+            boolean shown = true;
+            @Override public boolean isVisible() { return shown; }
+            @Override public void hide() { shown = false; }
+        };
+        com.intellij.openapi.application.ApplicationManager.getApplication().getMessageBus()
+                .syncPublisher(EditorHintListener.TOPIC).hintShown(myFixture.getEditor(), hint, 0, new HintHint());
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        return hint.isVisible();
+    }
+
+    public void testNativeCppAndOtherHintsRemainAvailable() {
+        myFixture.configureByText("normal.cpp", "int value = P<caret>I;");
+        assertTrue(keepsQuestion("Import 'PI' (#include \"Example.h\")?"));
+        assertTrue(UeImportHints.isHeaderQuestion("Use 'PI' (#include &lt;Math/Example.hpp&gt;)?", "PI"));
+        assertFalse(UeImportHints.isHeaderQuestion("Use 'PI' (#include \"Data.hlsli\")?", "PI"));
+        assertFalse(UeImportHints.isHeaderQuestion("PI (#include \"Data.h\")", "PI"));
     }
 
     private void verifyLocalConstant(Path path) {
