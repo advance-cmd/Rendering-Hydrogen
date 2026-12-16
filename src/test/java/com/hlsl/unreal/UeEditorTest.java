@@ -214,6 +214,8 @@ public class UeEditorTest extends BasePlatformTestCase {
         assertTargets(start + 1, "PI", "Common.ush");
         assertFalse("A C++ auto-import prompt should be dismissed",
                 keepsQuestion("使用宏 'PI' (#include \"Math/Example.h\")? (Alt+Enter应用或Esc取消)"));
+        assertFalse(keepsQuestion("使用宏 'PI' (#include 'Math/Example.h')? (Alt+Enter应用或Esc取消)"));
+        assertFalse(keepsQuestion("使用宏 ‘PI’ (#include\u00a0“Math/Example.h”)？"));
         assertTrue(keepsQuestion("Import 'PI' (#include \"Common.ush\")?"));
         assertTrue(keepsQuestion("Import 'PITCH' (#include \"Example.h\")?"));
         assertTrue(keepsQuestion("Error in #include \"Example.h\""));

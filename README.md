@@ -9,8 +9,8 @@
 ## 安装与升级
 
 1. 使用 [Releases](https://github.com/advance-cmd/Rendering-Hydrogen/releases) 中的插件 ZIP，若没有对应版本，可按下文在本机构建。GitHub 的 **Source code** 压缩包不能直接安装。
-2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.1.zip`，按提示重启。
-3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.1`、开发者为 **advance-cmd**。
+2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.2.zip`，按提示重启。
+3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.2`、开发者为 **advance-cmd**。
 
 本分支保留 `com.hlsl.dx12.support`，可从 **HLSL Language Support (DX12) 1.11.9** 直接升级。旧目录名可能是 `CLionHlslPlugin`。请使用 IDE 的升级流程，不要将两个版本并排解压进插件目录。若单独安装了上游插件 `com.hlsl.plugin`，请先禁用其中一个，避免重复注册 HLSL 语言。
 

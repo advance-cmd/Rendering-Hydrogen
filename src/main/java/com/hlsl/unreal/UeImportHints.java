@@ -9,7 +9,12 @@ import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.HintHint;
 import com.intellij.ui.LightweightHint;
+import com.intellij.util.ui.UIUtil;
+import com.intellij.util.ui.update.UiNotifyConnector;
 import org.jetbrains.annotations.NotNull;
+
+import javax.swing.JEditorPane;
+import javax.swing.text.BadLocationException;
 
 import java.util.regex.Pattern;
 
@@ -20,7 +25,7 @@ import java.util.regex.Pattern;
  */
 public final class UeImportHints implements EditorHintListener {
     private static final Pattern HEADER = Pattern.compile(
-            "#\\s*include\\s*[\"<][^\"<>\\r\\n]{1,512}\\.(?:h|hh|hpp|hxx)[\">]", Pattern.CASE_INSENSITIVE);
+            "#\\s*include\\b[^#\\r\\n?]{1,512}\\.(?:h|hh|hpp|hxx)(?![.\\w])", Pattern.CASE_INSENSITIVE);
 
     @Override public void hintShown(@NotNull Editor editor, @NotNull LightweightHint hint, int flags,
                                     @NotNull HintHint info) {
@@ -30,6 +35,18 @@ public final class UeImportHints implements EditorHintListener {
         if (!UeWorkspace.isShader(file) || !file.isInLocalFileSystem()) return;
         String label = HintUtil.getHintLabel(hint.getComponent());
         if (label == null || !label.contains("include")) return;
+        // HintLabel.getText() serializes Swing HTML. The visible text can use localized quotes,
+        // non-breaking spaces and inline styles that do not round-trip through that serialization.
+        var pane = UIUtil.findComponentOfType(hint.getComponent(), JEditorPane.class);
+        if (pane != null) {
+            var document = pane.getDocument();
+            if (document.getLength() > 8192) return;
+            try {
+                label = document.getText(0, document.getLength());
+            } catch (BadLocationException ignored) {
+                return;
+            }
+        }
         int offset = editor.getCaretModel().getOffset();
         String name = UeContext.word(editor.getDocument().getImmutableCharSequence(), offset);
         if (!isHeaderQuestion(label, name)) return;
@@ -38,14 +55,20 @@ public final class UeImportHints implements EditorHintListener {
         var view = service.get(file.toNioPath(), offset);
         if (!view.unconfirmed(name) && view.visibleConstant(name) == null) return;
         // The platform publishes hintShown immediately before the actual show() call.
-        ApplicationManager.getApplication().invokeLater(() -> {
+        Runnable dismiss = () -> {
             if (!editor.isDisposed() && hint.isVisible()) hint.hide();
+        };
+        ApplicationManager.getApplication().invokeLater(() -> {
+            if (editor.isDisposed()) return;
+            if (hint.isVisible()) dismiss.run();
+            else UiNotifyConnector.doWhenFirstShown(hint.getComponent(),
+                    () -> ApplicationManager.getApplication().invokeLater(dismiss, ModalityState.current()));
         }, ModalityState.current());
     }
 
     static boolean isHeaderQuestion(String label, String name) {
         if (name.isBlank() || name.length() > 256 || label.length() > 8192) return false;
-        String plain = StringUtil.unescapeXmlEntities(label);
+        String plain = StringUtil.unescapeXmlEntities(label).replace('\u00a0', ' ');
         if (!plain.contains("?") && !plain.contains("？") && !plain.contains("Alt+Enter")) return false;
         var header = HEADER.matcher(plain);
         return header.find() && Pattern.compile("(?<!\\w)" + Pattern.quote(name) + "(?!\\w)")
