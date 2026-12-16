@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
  * Dismiss only the matching question hint, without editing the file or changing IDE settings.
  */
 public final class UeImportHints implements EditorHintListener {
+    private static final Pattern QUOTED_NAME = Pattern.compile("[\"'‘“]([A-Za-z_]\\w{0,255})[\"'’”]");
     private static final Pattern HEADER = Pattern.compile(
             "#\\s*include\\b[^#\\r\\n?]{1,512}\\.(?:h|hh|hpp|hxx)(?![.\\w])", Pattern.CASE_INSENSITIVE);
 
@@ -47,13 +48,24 @@ public final class UeImportHints implements EditorHintListener {
                 return;
             }
         }
+        // The backend may ask about a nearby symbol, even on a different line from the caret.
         int offset = editor.getCaretModel().getOffset();
-        String name = UeContext.word(editor.getDocument().getImmutableCharSequence(), offset);
+        CharSequence source = editor.getDocument().getImmutableCharSequence();
+        String atCaret = UeContext.word(source, offset);
+        var quoted = QUOTED_NAME.matcher(label);
+        String name = quoted.find() ? quoted.group(1) : atCaret;
         if (!isHeaderQuestion(label, name)) return;
-        var service = project.getServiceIfCreated(UeWorkspace.class);
-        if (service == null) return;
-        var view = service.get(file.toNioPath(), offset);
-        if (!view.unconfirmed(name) && view.visibleConstant(name) == null) return;
+        if (!name.equals(atCaret)) {
+            offset = com.intellij.util.text.CharArrayUtil.indexOf(source, name, 0);
+            if (offset < 0) return;
+        }
+        var modality = ModalityState.current();
+        project.getService(UeWorkspace.class).checkImport(file.toNioPath(), offset, view -> {
+            if (view.unconfirmed(name) || view.visibleConstant(name) != null) dismiss(editor, hint, modality);
+        });
+    }
+
+    private static void dismiss(Editor editor, LightweightHint hint, ModalityState modality) {
         // The platform publishes hintShown immediately before the actual show() call.
         Runnable dismiss = () -> {
             if (!editor.isDisposed() && hint.isVisible()) hint.hide();
@@ -63,7 +75,7 @@ public final class UeImportHints implements EditorHintListener {
             if (hint.isVisible()) dismiss.run();
             else UiNotifyConnector.doWhenFirstShown(hint.getComponent(),
                     () -> ApplicationManager.getApplication().invokeLater(dismiss, ModalityState.current()));
-        }, ModalityState.current());
+        }, modality);
     }
 
     static boolean isHeaderQuestion(String label, String name) {

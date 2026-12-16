@@ -219,6 +219,13 @@ public class UeEditorTest extends BasePlatformTestCase {
         assertTrue(keepsQuestion("Import 'PI' (#include \"Common.ush\")?"));
         assertTrue(keepsQuestion("Import 'PITCH' (#include \"Example.h\")?"));
         assertTrue(keepsQuestion("Error in #include \"Example.h\""));
+        move(1); // Rider can offer the nearest visible import even when the caret is on another line.
+        assertFalse("Use the name in the question", keepsQuestion("使用宏 'PI' (#include 'Math/Example.h')?"));
+        if (detached) {
+            workspace.closed(file.toNioPath());
+            var pending = showQuestion("Import 'PI' (#include \"Math/Example.h\")?");
+            PlatformTestUtil.waitWithEventsDispatching("revisit cold hint", () -> !pending.isVisible(), 10);
+        }
         if (detached) {
             var ref = new com.hlsl.navigation.HlslSymbolReference(myFixture.getFile().findElementAt(start));
             assertNull("Discovery should not resolve a PSI reference", ref.resolve());
@@ -226,6 +233,12 @@ public class UeEditorTest extends BasePlatformTestCase {
     }
 
     private boolean keepsQuestion(String label) {
+        var hint = showQuestion(label);
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        return hint.isVisible();
+    }
+
+    private LightweightHint showQuestion(String label) {
         var hint = new LightweightHint(HintUtil.createQuestionLabel(label)) {
             boolean shown = true;
             @Override public boolean isVisible() { return shown; }
@@ -233,8 +246,7 @@ public class UeEditorTest extends BasePlatformTestCase {
         };
         com.intellij.openapi.application.ApplicationManager.getApplication().getMessageBus()
                 .syncPublisher(EditorHintListener.TOPIC).hintShown(myFixture.getEditor(), hint, 0, new HintHint());
-        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
-        return hint.isVisible();
+        return hint;
     }
 
     public void testNativeCppAndOtherHintsRemainAvailable() {

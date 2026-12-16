@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
 
 /** Only immutable, already published results are read on IDE completion and navigation threads. */
 @Service(Service.Level.PROJECT)
@@ -35,6 +36,8 @@ public final class UeWorkspace implements Disposable {
     private final Alarm debounce = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
     private final Map<Path, UeContext> contexts = new LinkedHashMap<>(16, .75f, true);
     private final Map<Path, Integer> pending = new LinkedHashMap<>();
+    // Only one import question can be active per editor. This map is bounded by the open-file cache.
+    private final Map<Path, Consumer<UeContext>> pendingHints = new HashMap<>();
     private final Set<Path> dirty = new HashSet<>();
     private final Map<Path, Integer> editors = new LinkedHashMap<>(16, .75f, true);
     private volatile boolean disposed;
@@ -82,6 +85,7 @@ public final class UeWorkspace implements Disposable {
         editors.remove(path);
         contexts.remove(path);
         pending.remove(path);
+        pendingHints.remove(path);
     }
 
     public static boolean isShader(VirtualFile file) {
@@ -159,6 +163,15 @@ public final class UeWorkspace implements Disposable {
         return UeContext.empty(UeContext.INDEXING);
     }
 
+    synchronized void checkImport(Path file, int offset, Consumer<UeContext> check) {
+        UeContext view = get(file, offset);
+        if (view.indexing()) pendingHints.put(file, check);
+        else {
+            pendingHints.remove(file);
+            check.accept(view);
+        }
+    }
+
     private void start() {
         if (!running && !disposed && !pending.isEmpty()) {
             running = true;
@@ -225,6 +238,8 @@ public final class UeWorkspace implements Disposable {
     private synchronized void publish(Path file, UeContext context) {
         if (editors.containsKey(file) && !reload && dirty.isEmpty()) {
             contexts.put(file, context);
+            var check = pendingHints.remove(file);
+            if (check != null) check.accept(context);
             Integer queued = pending.get(file);
             if (queued != null && queued >= context.low && queued <= context.high) pending.remove(file);
         }
@@ -232,6 +247,7 @@ public final class UeWorkspace implements Disposable {
 
     @Override public synchronized void dispose() {
         disposed = true;
+        pendingHints.clear();
         worker.shutdownNow();
     }
 }

@@ -9,8 +9,8 @@
 ## 安装与升级
 
 1. 使用 [Releases](https://github.com/advance-cmd/Rendering-Hydrogen/releases) 中的插件 ZIP，若没有对应版本，可按下文在本机构建。GitHub 的 **Source code** 压缩包不能直接安装。
-2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.2.zip`，按提示重启。
-3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.2`、开发者为 **advance-cmd**。
+2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.3.zip`，按提示重启。
+3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.3`、开发者为 **advance-cmd**。
 
 本分支保留 `com.hlsl.dx12.support`，可从 **HLSL Language Support (DX12) 1.11.9** 直接升级。旧目录名可能是 `CLionHlslPlugin`。请使用 IDE 的升级流程，不要将两个版本并排解压进插件目录。若单独安装了上游插件 `com.hlsl.plugin`，请先禁用其中一个，避免重复注册 HLSL 语言。
 
@@ -41,7 +41,7 @@
 
 在尚未接进入口的 `.ush` 中输入 `P` 或 `PI`。自动补全和 `Ctrl+Space` 都能从着色器索引发现 `PI`，显示声明、`MaterialFloat` 类型及 `/Engine/Private/Common.ush` 来源。`visibility unconfirmed` 表示当前包含链尚未证明这个常量可用。接受候选只插入符号名，跳转可查看原声明。
 
-若真实入口在包含这个 helper 前已经直接或间接包含 `Common.ush`，补全会使用该入口的可见声明。索引支持 `const static`、`static const` 及自定义类型名。局部常量、结构体字段和 C++ 同名常量不会作为跨文件全局常量推荐。当内置自动导入弹窗为当前着色器常量推荐同名 C++ 头时，插件会尝试收起该提示。原生分析的波浪线和手动打开的快速修复列表仍由 Rider 管理，无需为了补全给着色器添加 C++ 头文件。
+若真实入口在包含这个 helper 前已经直接或间接包含 `Common.ush`，补全会使用该入口的可见声明。索引支持 `const static`、`static const` 及自定义类型名。局部常量、结构体字段和 C++ 同名常量不会作为跨文件全局常量推荐。若 Rider 为已知着色器常量推荐同名 C++ 头，插件会根据弹窗中的符号名尝试收起提示。首次索引期间可能短暂显示，索引就绪后会再检查。原生分析的波浪线和手动打开的快速修复列表仍由 Rider 管理，无需为了补全给着色器添加 C++ 头文件。
 
 ## 入口与宏
 
