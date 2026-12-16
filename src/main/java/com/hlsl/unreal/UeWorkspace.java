@@ -38,6 +38,7 @@ public final class UeWorkspace implements Disposable {
     private final Map<Path, Integer> pending = new LinkedHashMap<>();
     // Only one import question can be active per editor. This map is bounded by the open-file cache.
     private final Map<Path, Consumer<UeContext>> pendingHints = new HashMap<>();
+    private final Map<Path, Runnable> pendingPopups = new HashMap<>();
     private final Set<Path> dirty = new HashSet<>();
     private final Map<Path, Integer> editors = new LinkedHashMap<>(16, .75f, true);
     private volatile boolean disposed;
@@ -86,6 +87,7 @@ public final class UeWorkspace implements Disposable {
         contexts.remove(path);
         pending.remove(path);
         pendingHints.remove(path);
+        pendingPopups.remove(path);
     }
 
     public static boolean isShader(VirtualFile file) {
@@ -163,6 +165,14 @@ public final class UeWorkspace implements Disposable {
         return UeContext.empty(UeContext.INDEXING);
     }
 
+    synchronized void afterIndex(Path file, int offset, Runnable request) {
+        if (get(file, offset).indexing()) pendingPopups.put(file, request);
+        else {
+            pendingPopups.remove(file);
+            request.run();
+        }
+    }
+
     synchronized void checkImport(Path file, int offset, Consumer<UeContext> check) {
         UeContext view = get(file, offset);
         if (view.indexing()) pendingHints.put(file, check);
@@ -238,6 +248,8 @@ public final class UeWorkspace implements Disposable {
     private synchronized void publish(Path file, UeContext context) {
         if (editors.containsKey(file) && !reload && dirty.isEmpty()) {
             contexts.put(file, context);
+            var popup = pendingPopups.remove(file);
+            if (popup != null) popup.run();
             var check = pendingHints.remove(file);
             if (check != null) check.accept(context);
             Integer queued = pending.get(file);
@@ -248,6 +260,7 @@ public final class UeWorkspace implements Disposable {
     @Override public synchronized void dispose() {
         disposed = true;
         pendingHints.clear();
+        pendingPopups.clear();
         worker.shutdownNow();
     }
 }

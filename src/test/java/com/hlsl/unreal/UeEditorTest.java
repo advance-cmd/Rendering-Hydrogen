@@ -35,6 +35,24 @@ public class UeEditorTest extends BasePlatformTestCase {
         return new TempDirTestFixtureImpl();
     }
 
+    public void testShaderPopupBeforeDefaultHandlerAndLatestRequestWins() {
+        var registered = com.intellij.codeInsight.editorActions.TypedHandlerDelegate.EP_NAME.getExtensionList()
+                .stream().map(e -> e.getClass().getSimpleName()).toList();
+        int shader = registered.indexOf("UeAutoPopup");
+        assertTrue(registered.toString(), shader >= 0 && shader < registered.indexOf("CompletionAutoPopupHandler"));
+        var path = myFixture.addFileToProject("Engine/Shaders/Private/Delayed.ush", "float sample;")
+                .getVirtualFile().toNioPath();
+        var service = getProject().getService(UeWorkspace.class);
+        var state = new java.util.concurrent.atomic.AtomicInteger();
+        synchronized (service) {
+            service.afterIndex(path, 2, () -> state.addAndGet(10));
+            service.afterIndex(path, 3, state::incrementAndGet);
+        }
+        PlatformTestUtil.waitWithEventsDispatching("delayed popup", () -> state.get() > 0, 15);
+        assertEquals(1, state.get());
+        service.closed(path);
+    }
+
     public void testHydrogenAssociation() {
         verifyWith(HlslFileType.INSTANCE);
     }
@@ -255,6 +273,10 @@ public class UeEditorTest extends BasePlatformTestCase {
         assertTrue(UeImportHints.isHeaderQuestion("Use 'PI' (#include &lt;Math/Example.hpp&gt;)?", "PI"));
         assertFalse(UeImportHints.isHeaderQuestion("Use 'PI' (#include \"Data.hlsli\")?", "PI"));
         assertFalse(UeImportHints.isHeaderQuestion("PI (#include \"Data.h\")", "PI"));
+        assertTrue(UeImportHints.isHeaderQuestion("使用宏 'PI' (#include\n\"Math/Example.h\")? (Alt+Enter)", "PI"));
+        assertTrue(UeImportHints.isHeaderQuestion("Use 'PI' (＃include \"Math/Example.\u200bh\")?", "PI"));
+        assertFalse(UeImportHints.isHeaderQuestion("Use 'PI' (#include\n\"Common.ush\")?", "PI"));
+        assertFalse(UeImportHints.isHeaderQuestion("Use 'PI' (#include \"Data.hlsl\")?", "PI"));
     }
 
     private void verifyLocalConstant(Path path) {

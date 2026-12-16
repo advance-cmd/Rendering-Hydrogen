@@ -87,6 +87,8 @@
                 language="HLSL"
                 implementationClass="com.hlsl.parameterinfo.HlslParameterInfoHandler"/>
 
+        <typedHandler id="hydrogenShaderAutoPopup" order="first, before rdClientFrontend, before completionAutoPopup"
+                      implementation="com.hlsl.unreal.UeAutoPopup"/>
         <typedHandler implementation="com.hlsl.parameterinfo.HlslParameterInfoTypedHandler"/>
 
         <lineIndentProvider implementation="com.hlsl.editor.HlslLineIndentProvider"/>

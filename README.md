@@ -9,8 +9,8 @@
 ## 安装与升级
 
 1. 使用 [Releases](https://github.com/advance-cmd/Rendering-Hydrogen/releases) 中的插件 ZIP，若没有对应版本，可按下文在本机构建。GitHub 的 **Source code** 压缩包不能直接安装。
-2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.3.zip`，按提示重启。
-3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.3`、开发者为 **advance-cmd**。
+2. 在 Rider 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk…**，选择 `Rendering - Hydrogen-1.12.4.zip`，按提示重启。
+3. 在 **Installed** 搜索 **Rendering - Hydrogen**，确认版本为 `1.12.4`、开发者为 **advance-cmd**。
 
 本分支保留 `com.hlsl.dx12.support`，可从 **HLSL Language Support (DX12) 1.11.9** 直接升级。旧目录名可能是 `CLionHlslPlugin`。请使用 IDE 的升级流程，不要将两个版本并排解压进插件目录。若单独安装了上游插件 `com.hlsl.plugin`，请先禁用其中一个，避免重复注册 HLSL 语言。
 
@@ -27,13 +27,13 @@
 
 | 在编辑器中操作 | 可检查的结果 |
 | --- | --- |
-| 输入 `GetMaterial`，按 `Ctrl+Space` | 候选包含 `GetMaterialSubsurfaceDataRaw` 和 `GetMaterialCustomData0`，显示参数和返回类型 |
+| 输入 `GetMaterial`，或按 `Ctrl+J` / `Ctrl+Space` | 候选包含 `GetMaterialSubsurfaceDataRaw` 和 `GetMaterialCustomData0`，显示参数和返回类型 |
 | 输入左括号或在参数中按 `Ctrl+P` | 查看 `FPixelMaterialInputs PixelMaterialInputs`，当前参数高亮 |
 | 在函数名上按 `Ctrl+B` 或 `Ctrl+Click` | 未提供实际生成代码时跳到 `MaterialTemplate.ush`，候选注明 `template fallback` |
 | 在 `FGBufferData` 变量后输入 `.` | 可选 `CustomData` 等字段，能跳到结构体声明内的对应字段 |
 | 在 `#if MATERIAL_SHADINGMODEL_SUBSURFACE` 的宏名上跳转 | 对照 `Definitions.usf` 中的默认定义和 `HLSLMaterialTranslator.cpp` 中的 `SetDefine` 候选 |
 
-如果 Rider 拦截某个快捷键，可将光标放在符号或实参上，从 **Tools** 或右键菜单打开 **Rendering - Hydrogen: Shader Context** 直接查看签名和跳转目标。
+Rider 的 Visual Studio 键位可用 `Ctrl+J` 调出补全。中文输入法可能占用 `Ctrl+Space`。如果 Rider 拦截某个快捷键，可将光标放在符号或实参上，从 **Tools** 或右键菜单打开 **Rendering - Hydrogen: Shader Context** 直接查看签名和跳转目标。
 
 没有 UE 源码也可以试 [独立样例](examples/ue/Engine/Shaders/Private/Layer.ush)。在 `Layer.ush` 里补全 `SampleLayer`、查看 `input.`，再从 `USE_LAYER_TINT` 跳到两处来源。样例只用于编辑器验证，无需编译。
 

@@ -25,8 +25,9 @@ import java.util.regex.Pattern;
  */
 public final class UeImportHints implements EditorHintListener {
     private static final Pattern QUOTED_NAME = Pattern.compile("[\"'‘“]([A-Za-z_]\\w{0,255})[\"'’”]");
-    private static final Pattern HEADER = Pattern.compile(
-            "#\\s*include\\b[^#\\r\\n?]{1,512}\\.(?:h|hh|hpp|hxx)(?![.\\w])", Pattern.CASE_INSENSITIVE);
+    // The IDE's HTML document can wrap the path onto another line, including inside a token.
+    private static final Pattern FORMATTING = Pattern.compile("[\\p{Cf}\\p{Z}\\s]+");
+    private static final Pattern HEADER = Pattern.compile("\\.(?:hpp|hxx|hh|h)(?![.\\w])", Pattern.CASE_INSENSITIVE);
 
     @Override public void hintShown(@NotNull Editor editor, @NotNull LightweightHint hint, int flags,
                                     @NotNull HintHint info) {
@@ -82,8 +83,10 @@ public final class UeImportHints implements EditorHintListener {
         if (name.isBlank() || name.length() > 256 || label.length() > 8192) return false;
         String plain = StringUtil.unescapeXmlEntities(label).replace('\u00a0', ' ');
         if (!plain.contains("?") && !plain.contains("？") && !plain.contains("Alt+Enter")) return false;
-        var header = HEADER.matcher(plain);
-        return header.find() && Pattern.compile("(?<!\\w)" + Pattern.quote(name) + "(?!\\w)")
-                .matcher(plain).region(0, header.start()).find();
+        int include = plain.indexOf("include");
+        if (include < 0) return false;
+        String path = FORMATTING.matcher(plain.substring(include + "include".length())).replaceAll("");
+        return HEADER.matcher(path).find() && Pattern.compile("(?<!\\w)" + Pattern.quote(name) + "(?!\\w)")
+                .matcher(plain).region(0, include).find();
     }
 }
